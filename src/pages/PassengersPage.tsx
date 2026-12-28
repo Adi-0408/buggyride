@@ -148,12 +148,14 @@ export function PassengersPage() {
   const columns: ColumnDef<UserDoc>[] = [
     {
       key: 'name',
-      header: 'User',
+      header: tab === 'passengers' ? 'Customer' : 'User',
       sortValue: (p) => p.fullName,
       render: (p) => (
-        <div className="min-w-0">
-          <p className="font-bold text-ink">{p.fullName}</p>
-          <p className="font-mono text-[11px] text-ink-muted">{p.email || p.uid}</p>
+        <div className="min-w-[160px] max-w-[240px]">
+          <p className="truncate font-bold text-ink">{p.fullName}</p>
+          <p className="truncate font-mono text-[11px] text-ink-muted" title={p.email || p.uid}>
+            {p.email || p.uid}
+          </p>
         </div>
       ),
     },
@@ -171,7 +173,7 @@ export function PassengersPage() {
                   icon={AlertTriangle}
                 />
               ) : (
-                <span className="rounded-md bg-surface-muted px-2 py-0.5 text-xs font-bold uppercase text-ink-secondary">
+                <span className="inline-block whitespace-nowrap rounded-md bg-surface-muted px-2 py-0.5 text-xs font-bold uppercase text-ink-secondary">
                   {p.role}
                 </span>
               ),
@@ -179,69 +181,84 @@ export function PassengersPage() {
         ]
       : []),
     {
-      key: 'phone',
-      header: 'Phone',
-      sortValue: (p) => p.phone,
-      render: (p) => <span className="tabular-nums text-xs">{p.phone || '—'}</span>,
-    },
-    {
-      key: 'city',
-      header: 'City',
-      sortValue: (p) => p.city,
-      render: (p) => p.city,
-    },
-    {
-      key: 'wallet',
-      header: 'Wallet Balance',
-      align: 'right',
-      sortType: 'number',
-      sortValue: (p) => walletByUid.get(p.uid) ?? 0,
+      key: 'contact',
+      header: 'Contact',
+      sortValue: (p) => p.phone || p.city,
       render: (p) => {
-        const bal = walletByUid.get(p.uid) ?? 0;
-        const ok = bal >= appSettings.minWalletBufferInr;
+        const hasPhone = Boolean(p.phone && p.phone !== '—');
+        const hasCity = Boolean(p.city && p.city !== '—');
+        if (!hasPhone && !hasCity) {
+          return <span className="text-xs text-ink-muted">—</span>;
+        }
         return (
-          <div className="flex flex-col items-end gap-1">
-            <span className="font-bold text-emerald-700 tabular-nums">{formatINR(bal, true)}</span>
-            {ok ? (
-              <StatusPill
-                label={`Ready (≥₹${appSettings.minWalletBufferInr})`}
-                tone="emerald"
-                icon={CheckCircle2}
-              />
-            ) : (
-              <StatusPill
-                label={`Low (<₹${appSettings.minWalletBufferInr})`}
-                tone="amber"
-                icon={AlertTriangle}
-              />
-            )}
+          <div className="whitespace-nowrap text-xs">
+            <p className="font-medium tabular-nums text-ink">{hasPhone ? p.phone : '—'}</p>
+            {hasCity && <p className="text-[11px] text-ink-muted">{p.city}</p>}
           </div>
         );
       },
     },
-    {
-      key: 'rides',
-      header: 'Rides',
-      align: 'right',
-      sortType: 'number',
-      sortValue: (p) => rideCountByUid.get(p.uid) ?? 0,
-      render: (p) => (
-        <span className="font-semibold tabular-nums">{rideCountByUid.get(p.uid) ?? 0}</span>
-      ),
-    },
-    {
-      key: 'rating',
-      header: 'Rating',
-      align: 'center',
-      sortType: 'number',
-      sortValue: (p) => p.ratingAvg,
-      render: (p) => (
-        <span className="inline-flex items-center gap-1 text-xs font-bold text-ink tabular-nums">
-          <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" aria-hidden="true" />
-          {p.ratingAvg.toFixed(1)}
-        </span>
-      ),
-    },
+    ...(tab !== 'missing_role'
+      ? [
+          {
+            key: 'wallet',
+            header: 'Wallet',
+            align: 'right',
+            sortType: 'number',
+            sortValue: (p: UserDoc) => walletByUid.get(p.uid) ?? 0,
+            render: (p: UserDoc) => {
+              const isCustomer = !p.hasMissingRole && p.role === 'passenger';
+              const bal = walletByUid.get(p.uid) ?? 0;
+              if (!isCustomer && bal === 0) {
+                return <span className="text-xs text-ink-muted">—</span>;
+              }
+              const ok = bal >= appSettings.minWalletBufferInr;
+              return (
+                <div className="flex flex-col items-end gap-0.5 whitespace-nowrap">
+                  <span className="font-bold text-emerald-700 tabular-nums">
+                    {formatINR(bal, true)}
+                  </span>
+                  {isCustomer &&
+                    (ok ? (
+                      <span className="text-[11px] font-semibold text-emerald-700">
+                        Ready (≥₹{appSettings.minWalletBufferInr})
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-semibold text-amber-700">
+                        Low (&lt;₹{appSettings.minWalletBufferInr})
+                      </span>
+                    ))}
+                </div>
+              );
+            },
+          } satisfies ColumnDef<UserDoc>,
+        ]
+      : []),
+    ...(tab === 'passengers'
+      ? [
+          {
+            key: 'rides',
+            header: 'Rides & Rating',
+            align: 'center',
+            sortType: 'number',
+            sortValue: (p: UserDoc) => rideCountByUid.get(p.uid) ?? 0,
+            render: (p: UserDoc) => {
+              const count = rideCountByUid.get(p.uid) ?? 0;
+              return (
+                <div className="flex flex-col items-center whitespace-nowrap text-xs">
+                  <span className="font-semibold tabular-nums text-ink">
+                    {count} {count === 1 ? 'ride' : 'rides'}
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-ink-muted tabular-nums">
+                    <Star className="h-3 w-3 fill-amber-400 text-amber-500" aria-hidden="true" />
+                    {p.ratingAvg.toFixed(1)}
+                  </span>
+                </div>
+              );
+            },
+          } satisfies ColumnDef<UserDoc>,
+        ]
+      : []),
     {
       key: 'status',
       header: 'Status',
@@ -253,59 +270,68 @@ export function PassengersPage() {
           <StatusPill label="Active" tone="emerald" icon={CheckCircle2} />
         ),
     },
-    {
-      key: 'joined',
-      header: 'Joined (IST)',
-      sortType: 'number',
-      sortValue: (p) => p.createdAt?.getTime() ?? 0,
-      render: (p) =>
-        p.createdAt ? (
-          <span className="whitespace-nowrap text-xs text-ink-secondary">{formatIST(p.createdAt)}</span>
-        ) : (
-          <StatusPill label="No Join Date" tone="amber" icon={AlertTriangle} />
-        ),
-    },
+    ...(tab !== 'passengers'
+      ? [
+          {
+            key: 'joined',
+            header: 'Joined',
+            sortType: 'number',
+            sortValue: (p: UserDoc) => p.createdAt?.getTime() ?? 0,
+            render: (p: UserDoc) =>
+              p.createdAt ? (
+                <span className="whitespace-nowrap text-xs text-ink-secondary">
+                  {formatIST(p.createdAt)}
+                </span>
+              ) : (
+                <StatusPill label="No Join Date" tone="amber" icon={AlertTriangle} />
+              ),
+          } satisfies ColumnDef<UserDoc>,
+        ]
+      : []),
     {
       key: 'actions',
       header: 'Actions',
       align: 'right',
+      className: 'whitespace-nowrap',
       render: (p) =>
         isAdmin ? (
-          <div className="flex flex-wrap justify-end gap-1.5">
+          <div className="flex flex-nowrap items-center justify-end gap-1.5 whitespace-nowrap">
             {tab !== 'passengers' && (
               <button
                 type="button"
                 onClick={() => {
-                  setNextRole(p.hasMissingRole ? 'passenger' : p.role);
+                  setNextRole(p.hasMissingRole ? 'driver' : p.role);
                   setBackfillCreatedAt(!p.createdAt);
                   setRoleUser(p);
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100"
               >
-                <UserCog className="h-3.5 w-3.5" aria-hidden="true" />
+                <UserCog className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 Set Role
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                setWalletDir('credit');
-                setWalletAmount('100');
-                setWalletReason('Wallet top-up by admin');
-                setWalletUser(p);
-              }}
-              className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-bold text-ink hover:bg-surface-muted"
-            >
-              <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-              Wallet
-            </button>
+            {tab !== 'missing_role' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setWalletDir('credit');
+                  setWalletAmount('100');
+                  setWalletReason('Wallet top-up by admin');
+                  setWalletUser(p);
+                }}
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-bold text-ink hover:bg-surface-muted"
+              >
+                <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                Wallet
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
                 setReason(p.suspensionReason ?? '');
                 setTargetUser(p);
               }}
-              className={`rounded-lg border px-3 py-1.5 text-xs font-bold ${
+              className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-bold ${
                 p.isSuspended
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
                   : 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
@@ -315,7 +341,7 @@ export function PassengersPage() {
             </button>
           </div>
         ) : (
-          <span className="inline-flex items-center gap-1 text-[11px] text-ink-muted">
+          <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-muted">
             <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
             Admin only
           </span>
@@ -388,18 +414,19 @@ export function PassengersPage() {
       </search>
 
       <DataTable
-        caption="Users and passengers directory with role verification, wallet balance, and booking buffer status"
+        caption="Users and customers directory"
         rows={filtered}
         columns={columns}
         getRowKey={(p) => p.uid}
-        defaultSortKey="joined"
+        defaultSortKey={tab === 'passengers' ? 'wallet' : 'joined'}
         defaultSortDir="desc"
+        maxHeightClass="max-h-none"
       />
 
       <Modal
         open={Boolean(targetUser)}
         onClose={() => setTargetUser(null)}
-        title={targetUser?.isSuspended ? 'Unsuspend Passenger' : 'Suspend Passenger'}
+        title={targetUser?.isSuspended ? 'Unsuspend Account' : 'Suspend Account'}
         subtitle={targetUser?.fullName}
         size="sm"
         footer={

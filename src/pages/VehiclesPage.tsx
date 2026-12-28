@@ -15,19 +15,31 @@ import { Modal } from '../components/ui/Modal';
 import { StatusPill } from '../components/ui/StatusPill';
 import { useToast } from '../components/ui/ToastProvider';
 
+type SimpleVehicleType = 'auto' | 'car';
+
+function isCarCategory(cat: VehicleCategory): boolean {
+  return cat === 'car_mini' || cat === 'car_sedan' || cat === 'car_suv';
+}
+
+function getSimpleCategoryLabel(cat: VehicleCategory): string {
+  if (cat === 'auto') return 'Auto';
+  if (isCarCategory(cat)) return 'Car';
+  return VEHICLE_CATEGORY_LABELS[cat];
+}
+
 export function VehiclesPage() {
   const { user, isAdmin } = useAuth();
   const { driversById } = useData();
   const vehiclesStream = useCollectionStream(COLLECTIONS.vehicles, mapVehicle, { maxDocs: 500 });
   const { notify } = useToast();
 
-  const [categoryFilter, setCategoryFilter] = useState<'all' | VehicleCategory>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | SimpleVehicleType>('all');
   const [searchText, setSearchText] = useState('');
   const [editing, setEditing] = useState<VehicleDoc | null>(null);
   const [saving, setSaving] = useState(false);
 
   const [formState, setFormState] = useState({
-    category: 'auto' as VehicleCategory,
+    category: 'auto' as SimpleVehicleType,
     make: '',
     model: '',
     year: '',
@@ -40,7 +52,8 @@ export function VehiclesPage() {
   const filtered = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     return vehiclesStream.data.filter((v) => {
-      if (categoryFilter !== 'all' && v.category !== categoryFilter) return false;
+      if (categoryFilter === 'auto' && v.category !== 'auto') return false;
+      if (categoryFilter === 'car' && !isCarCategory(v.category)) return false;
       if (!q) return true;
       const dName = driversById.get(v.driverId)?.fullName ?? '';
       return (
@@ -55,7 +68,7 @@ export function VehiclesPage() {
 
   const openEdit = (v: VehicleDoc) => {
     setFormState({
-      category: v.category,
+      category: v.category === 'auto' ? 'auto' : 'car',
       make: v.make,
       model: v.model,
       year: v.year ? String(v.year) : '',
@@ -72,12 +85,18 @@ export function VehiclesPage() {
     if (!editing || !user) return;
     setSaving(true);
     try {
+      const firestoreCategory: VehicleCategory =
+        formState.category === 'auto'
+          ? 'auto'
+          : isCarCategory(editing.category)
+            ? editing.category
+            : 'car_sedan';
       await upsertVehicle({
         vehicleId: editing.vehicleId,
         adminUid: user.uid,
         data: {
           driverId: editing.driverId,
-          category: formState.category,
+          category: firestoreCategory,
           make: formState.make.trim(),
           model: formState.model.trim(),
           year: formState.year ? Number(formState.year) : null,
@@ -121,11 +140,11 @@ export function VehiclesPage() {
     {
       key: 'category',
       header: 'Category',
-      sortValue: (v) => v.category,
+      sortValue: (v) => getSimpleCategoryLabel(v.category),
       render: (v) => (
         <span className="inline-flex items-center gap-1.5 rounded-lg bg-brand-soft px-2 py-0.5 text-xs font-bold text-navy">
           <Car className="h-3.5 w-3.5" aria-hidden="true" />
-          {VEHICLE_CATEGORY_LABELS[v.category]}
+          {getSimpleCategoryLabel(v.category)}
         </span>
       ),
     },
@@ -253,17 +272,12 @@ export function VehiclesPage() {
         <select
           id="vehicle-cat"
           value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value as 'all' | VehicleCategory)}
+          onChange={(e) => setCategoryFilter(e.target.value as 'all' | SimpleVehicleType)}
           className="rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink"
         >
           <option value="all">All Categories ({vehiclesStream.data.length})</option>
-          {(Object.entries(VEHICLE_CATEGORY_LABELS) as Array<[VehicleCategory, string]>).map(
-            ([k, label]) => (
-              <option key={k} value={k}>
-                {label}
-              </option>
-            ),
-          )}
+          <option value="auto">Auto</option>
+          <option value="car">Car</option>
         </select>
       </search>
 
@@ -314,16 +328,13 @@ export function VehiclesPage() {
             <select
               id="veh-cat"
               value={formState.category}
-              onChange={(e) => setFormState((s) => ({ ...s, category: e.target.value as VehicleCategory }))}
+              onChange={(e) =>
+                setFormState((s) => ({ ...s, category: e.target.value as SimpleVehicleType }))
+              }
               className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink"
             >
-              {(Object.entries(VEHICLE_CATEGORY_LABELS) as Array<[VehicleCategory, string]>).map(
-                ([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ),
-              )}
+              <option value="auto">Auto</option>
+              <option value="car">Car</option>
             </select>
           </div>
           <div>
